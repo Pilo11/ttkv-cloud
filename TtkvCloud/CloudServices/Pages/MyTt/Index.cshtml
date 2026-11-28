@@ -10,9 +10,22 @@
             Begegnungen importieren
         </button>
         <input type="file" id="begegnungenCsvInput" accept=".csv,text/csv" hidden />
+        <button type="button" class="app-action-button" id="clickTtSpielplan" aria-disabled="true"
+                title="Begegnungen dieser Staffel als neuen Spielplan für Terminplanung und Termineingabe übernehmen">
+            Spielplan übernehmen
+        </button>
+        <button type="button" class="app-action-button" id="clickTtCsv" aria-disabled="true"
+                title="Begegnungen dieser Staffel als CSV für den Spielplan-Import speichern (Nr;Heim;Gast)">
+            Begegnungen als CSV
+        </button>
         <span class="app-action-status" id="iframeActionStatus" aria-live="polite"></span>
     </div>
     <iframe class="app-iframe" id="clickTtFrame" src="/click-tt/admin" title="click-TT Admin"></iframe>
+    <form id="clickTtSpielplanForm" method="post" hidden
+          asp-page="/Appointment/TerminGenerator" asp-route-key="@Model.Key"
+          asp-route-id="@CloudServices.Pages.Appointment.TerminGeneratorModel.NewId" asp-page-handler="ClickTt">
+        <input type="hidden" name="ClickTtPlan" />
+    </form>
 </div>
 <script>
     (function () {
@@ -258,3 +271,7 @@
         });
     })();
 </script>
+
+@section Scripts {
+    <script src="~/js/mytt-spielplan.js" asp-append-version="true"></script>
+}
