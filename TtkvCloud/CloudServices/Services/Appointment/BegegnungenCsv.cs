@@ -38,11 +38,31 @@ public static class BegegnungenCsv
             return TermineResult.Fail("CSV braucht die Spalten Heim und Gast.");
         }
 
-        foreach (var line in lines.Skip(1))
+        var parsed = lines.Skip(1)
+            .Select(line => ParseLine(line, delimiter))
+            .Select(cells => new BegegnungenCsvRow
+            {
+                Home = Cell(cells, homeIndex),
+                Guest = Cell(cells, guestIndex),
+                Location = locationIndex >= 0 ? Cell(cells, locationIndex) : ""
+            });
+        return TryCreate(parsed, "CSV enthält keine Begegnungen.", out rows);
+    }
+
+    /// <summary>
+    /// The same checks for Begegnungen from any source (CSV, click-TT page): trimmed names, rows
+    /// without Heim and Gast skipped, a half-filled row or a team against itself is an error.
+    /// </summary>
+    public static TermineResult TryCreate(
+        IEnumerable<BegegnungenCsvRow> input,
+        string emptyError,
+        out List<BegegnungenCsvRow> rows)
+    {
+        rows = [];
+        foreach (var row in input)
         {
-            var cells = ParseLine(line, delimiter);
-            var home = Cell(cells, homeIndex);
-            var guest = Cell(cells, guestIndex);
+            var home = (row.Home ?? "").Trim();
+            var guest = (row.Guest ?? "").Trim();
             if (home.Length == 0 && guest.Length == 0)
             {
                 continue;
@@ -50,11 +70,13 @@ public static class BegegnungenCsv
 
             if (home.Length == 0 || guest.Length == 0)
             {
+                rows = [];
                 return TermineResult.Fail("Jede Begegnung braucht Heim- und Gastverein.");
             }
 
             if (string.Equals(home, guest, StringComparison.CurrentCultureIgnoreCase))
             {
+                rows = [];
                 return TermineResult.Fail("Heim und Gast dürfen nicht derselbe Verein sein: " + home);
             }
 
@@ -62,16 +84,11 @@ public static class BegegnungenCsv
             {
                 Home = home,
                 Guest = guest,
-                Location = locationIndex >= 0 ? Cell(cells, locationIndex) : ""
+                Location = (row.Location ?? "").Trim()
             });
         }
 
-        if (rows.Count == 0)
-        {
-            return TermineResult.Fail("CSV enthält keine Begegnungen.");
-        }
-
-        return TermineResult.Success();
+        return rows.Count == 0 ? TermineResult.Fail(emptyError) : TermineResult.Success();
     }
 
     public static void ApplyToTenant(TermineTenantDocument tenant, IReadOnlyList<BegegnungenCsvRow> rows)

@@ -277,7 +277,13 @@
 
                     @if (Model.Matches.Count == 0)
                     {
-                        <div class="app-empty-inline app-matches-empty">Noch keine Begegnungen eingelesen.</div>
+                        <div class="app-empty-inline app-matches-empty">
+                            Noch keine Begegnungen eingelesen.
+                            @if (Model.IsCreate)
+                            {
+                                <text>Ohne CSV: in der <a href="@Url.Page("/MyTt/Index", new { key = Model.Key })">myTT-Verwaltung</a> die Seite „Begegnungen“ der Staffel öffnen und „Spielplan übernehmen“ klicken.</text>
+                            }
+                        </div>
                     }
                     else
                     {

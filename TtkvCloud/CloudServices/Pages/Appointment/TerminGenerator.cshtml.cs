@@ -51,6 +51,10 @@ public class TerminGeneratorModel : PageModel
     [BindProperty]
     public IFormFile? PlanFile { get; set; }
 
+    /// <summary>JSON from "Spielplan übernehmen" on the myTT page, see <see cref="ClickTtSpielplan"/>.</summary>
+    [BindProperty]
+    public string? ClickTtPlan { get; set; }
+
     public IReadOnlyList<TermineTenantSummary> Plans { get; private set; } = [];
 
     public bool IsCreate => string.Equals(Id, NewId, StringComparison.OrdinalIgnoreCase);
@@ -161,6 +165,42 @@ public class TerminGeneratorModel : PageModel
 
         StatusMessage = $"{Matches.Count} Begegnungen mit {Clubs.Count} Mannschaften eingelesen. Prüfen Sie die Liste und legen Sie den Spielplan an.";
         return await RedisplayAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// "Spielplan übernehmen" on the myTT page: the Begegnungen of a click-TT Staffel, without a
+    /// CSV file. Nothing is saved yet; the form shows them with name and Zeitraum filled in, so the
+    /// Staffelleitung checks them, sperrt Tage and then creates the Spielplan as usual.
+    /// </summary>
+    public IActionResult OnPostClickTt()
+    {
+        if (!IsCreate)
+        {
+            return RedirectToOverview();
+        }
+
+        Normalize();
+        var parsed = ClickTtSpielplan.TryParse(ClickTtPlan, out var plan, out var rows);
+        Name = plan.Name?.Trim() ?? "";
+        if (TermineDates.TryParse(plan.From, out var from) && TermineDates.TryParse(plan.To, out var to))
+        {
+            DateFrom = from <= to ? from : to;
+            DateTo = from <= to ? to : from;
+        }
+
+        if (!parsed.Ok)
+        {
+            ErrorMessage = parsed.Error;
+            return Page();
+        }
+
+        var draft = new TermineTenantDocument { Id = "draft" };
+        BegegnungenCsv.ApplyToTenant(draft, rows);
+        Clubs = draft.Clubs;
+        Matches = draft.Matches;
+        StatusMessage = $"{Matches.Count} Begegnungen mit {Clubs.Count} Mannschaften aus click-TT übernommen. "
+            + "Prüfen Sie Name und Zeitraum, sperren Sie Tage und legen Sie den Spielplan an.";
+        return Page();
     }
 
     public async Task<IActionResult> OnPostCreateAsync(CancellationToken cancellationToken)
