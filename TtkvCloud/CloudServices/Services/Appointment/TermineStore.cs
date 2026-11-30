@@ -541,6 +541,73 @@ public sealed class TermineStore
         }
     }
 
+    /// <summary>
+    /// Termineingabe: sets or clears the Halle of one Begegnung (its Nr, <see cref="TermineMatch.Location"/>),
+    /// "-" for none or a single digit (<see cref="TermineingabeHalle"/>).
+    /// </summary>
+    /// <param name="actingClubId">The selected Mannschaft, which may only change its home matches; null for the Staffelleitung.</param>
+    /// <param name="expectedLocation">The Halle the page showed (empty for none); a different stored Halle is a conflict.</param>
+    public async Task<TermineingabeHalleResult> SetMatchLocationAsync(
+        string tenantId,
+        string matchId,
+        string? actingClubId,
+        string? text,
+        string? expectedLocation,
+        CancellationToken cancellationToken = default)
+    {
+        if (!TermineingabeHalle.TryParse(text, out var location))
+        {
+            return TermineingabeHalleResult.Fail(TermineingabeHalle.FormatError);
+        }
+
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            var tenant = await LoadTenantUnlockedAsync(tenantId, cancellationToken).ConfigureAwait(false);
+            if (tenant is null)
+            {
+                return TermineingabeHalleResult.Fail("Spielplan wurde nicht gefunden.");
+            }
+
+            var match = TermineRules.FindMatch(tenant, matchId);
+            if (match is null)
+            {
+                return TermineingabeHalleResult.Fail("Diese Begegnung gibt es nicht mehr. Bitte die Seite neu laden.");
+            }
+
+            if (actingClubId is not null
+                && !string.Equals(match.HomeClubId, actingClubId, StringComparison.OrdinalIgnoreCase))
+            {
+                return TermineingabeHalleResult.Fail("Sie können nur die Halle der Heimspiele Ihrer Mannschaft eintragen.");
+            }
+
+            var current = match.Location ?? "";
+            if (string.Equals(current, location, StringComparison.Ordinal))
+            {
+                return TermineingabeHalleResult.Current(current);
+            }
+
+            if (expectedLocation is not null && !string.Equals(current, expectedLocation.Trim(), StringComparison.Ordinal))
+            {
+                return TermineingabeHalleResult.Current(
+                    current,
+                    ok: false,
+                    conflict: true,
+                    error: current.Length == 0
+                        ? "Die Halle wurde inzwischen entfernt. Ihre Eingabe wurde nicht gespeichert."
+                        : "Die Halle wurde inzwischen auf " + current + " geändert. Ihre Eingabe wurde nicht gespeichert.");
+            }
+
+            match.Location = location;
+            await SaveTenantUnlockedAsync(tenant, cancellationToken).ConfigureAwait(false);
+            return TermineingabeHalleResult.Current(location);
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
     private static string ResolvePath(IHostEnvironment env, string path)
     {
         return Path.IsPathRooted(path)

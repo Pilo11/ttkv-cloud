@@ -1274,10 +1274,9 @@ a.app-plan-name:hover {
     background: #f2f5fd;
 }
 
+/* Hover only outlines the day: the fill always shows whether it is gesperrt, also right after the click. */
 .app-cal-day:hover span {
-    border-color: var(--danger);
-    background: var(--danger-soft);
-    color: var(--danger);
+    border-color: var(--primary);
 }
 
 .app-cal-day input:checked + span {
@@ -1288,10 +1287,7 @@ a.app-plan-name:hover {
 }
 
 .app-cal-day:hover input:checked + span {
-    border-color: var(--primary);
-    background: var(--primary-soft);
-    color: var(--primary-text);
-    text-decoration: none;
+    border-color: var(--danger);
 }
 
 .app-cal-day[data-termine="true"] span::after {
@@ -2179,12 +2175,27 @@ a.app-plan-name:hover {
     font-variant-numeric: tabular-nums;
 }
 
-.app-input.app-termin-text[aria-invalid="true"] {
+.app-input.app-halle-text {
+    width: 2.75rem;
+    height: 2.25rem;
+    padding: 0;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+}
+
+/* The Halle input lines up with the Termin input, not with the text of the other cells. */
+.app-eingabe-table td.app-num:has(.app-halle-text) {
+    padding-top: 0.55rem;
+}
+
+.app-input.app-termin-text[aria-invalid="true"],
+.app-input.app-halle-text[aria-invalid="true"] {
     border-color: var(--danger);
     background: var(--danger-soft);
 }
 
-.app-input.app-termin-text[aria-invalid="true"]:focus {
+.app-input.app-termin-text[aria-invalid="true"]:focus,
+.app-input.app-halle-text[aria-invalid="true"]:focus {
     box-shadow: 0 0 0 3px rgb(194 47 37 / 0.22);
 }
 
@@ -2298,20 +2309,13 @@ a.app-plan-name:hover {
     .app-eingabe-table tr {
         display: grid;
         grid-template-areas:
-            "home guest"
-            "termin termin";
-        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+            "nr home guest"
+            "termin termin termin";
+        /* Fixed width: the Termin cell spans all columns and would widen an auto column. */
+        grid-template-columns: 3rem minmax(0, 1fr) minmax(0, 1fr);
         gap: 0.5rem 0.75rem;
         padding: 0.75rem 0.85rem;
         border-bottom: 1px solid var(--border);
-    }
-
-    /* Fixed width: the Termin cell spans all columns and would widen an auto column. */
-    .app-eingabe-table[data-numbers="true"] tr {
-        grid-template-areas:
-            "nr home guest"
-            "termin termin termin";
-        grid-template-columns: 2.25rem minmax(0, 1fr) minmax(0, 1fr);
     }
 
     .app-eingabe-table tbody tr:last-child {
@@ -2362,8 +2366,13 @@ a.app-plan-name:hover {
 
     .app-eingabe-table td.app-col-home,
     .app-eingabe-table td.app-col-guest,
-    .app-eingabe-table td.app-num {
+    .app-eingabe-table td.app-num,
+    .app-eingabe-table td.app-num:has(.app-halle-text) {
         padding-top: 0;
+    }
+
+    .app-input.app-halle-text {
+        font-size: 16px;
     }
 
     .app-input.app-termin-text {

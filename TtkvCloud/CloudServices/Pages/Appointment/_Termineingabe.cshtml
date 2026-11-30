@@ -1,12 +1,19 @@
 @model TermineingabeView
 @inject Microsoft.AspNetCore.Antiforgery.IAntiforgery Antiforgery
-@* All Begegnungen in one list; the Termin column is typed or picked and saved right away (wwwroot/js/termineingabe.js). *@
+@* All Begegnungen in one list; the Termin and Halle columns are typed (or picked) and saved right away (wwwroot/js/termineingabe.js). *@
 @{
     var token = Antiforgery.GetAndStoreTokens(ViewContext.HttpContext).RequestToken;
-    var showNumbers = Model.ShowNumbers;
     var canEditAny = Model.Rows.Any(row => row.Editable);
     var pickerMin = Model.RangeFrom is null ? null : Model.RangeFrom + "T00:00";
     var pickerMax = Model.RangeTo is null ? null : Model.RangeTo + "T23:59";
+    var blockedText = Model.BlockedDays.Count switch
+    {
+        0 => ".",
+        1 => ", außer dem gesperrten Tag: " + Model.BlockedDays[0],
+        _ => ", außer den gesperrten Tagen: " + string.Join(", ", Model.BlockedDays)
+    };
+    // The filter starts on: a Mannschaft mostly looks at its own Begegnungen.
+    var onlyMine = Model.SelectedClubId is not null;
 }
 @if (Model.Rows.Count == 0)
 {
@@ -14,7 +21,8 @@
 }
 else
 {
-    <section class="app-eingabe" data-eingabe data-save-url="@Model.SaveUrl" data-token="@token">
+    <section class="app-eingabe" data-eingabe data-save-url="@Model.SaveUrl" data-halle-url="@Model.HalleSaveUrl" data-token="@token"
+             data-only-mine="@(onlyMine ? "true" : null)">
         <div class="app-eingabe-toolbar">
             <div class="app-eingabe-help">
                 @if (canEditAny)
@@ -26,13 +34,14 @@ else
                         }
                         Termin eintippen – Ziffern genügen, Punkte und Doppelpunkt kommen von selbst: <b>140120271930</b> wird zu <b>14.01.2027 19:30</b>.
                         Oder über <span class="app-inline-icon"><partial name="_Icon" model="@("calendar")" /></span> wählen.
+                        Unter <b>Halle</b> die Nummer der Halle eintragen (eine Ziffer) oder <b>-</b>.
                         Jede Änderung wird sofort gespeichert und erscheint auch in der Terminplanung.
                     </p>
                 }
                 @if (Model.RangeFrom is not null)
                 {
                     <p class="app-hint">
-                        Erlaubt sind Tage vom <b>@TermineDates.FormatDisplay(Model.RangeFrom)</b> bis <b>@TermineDates.FormatDisplay(Model.RangeTo!)</b>@(Model.BlockedCount > 0 ? ", außer den gesperrten Tagen" : "").
+                        Erlaubt sind Tage vom <b>@TermineDates.FormatDisplay(Model.RangeFrom)</b> bis <b>@TermineDates.FormatDisplay(Model.RangeTo!)</b>@blockedText
                     </p>
                 }
             </div>
@@ -40,7 +49,7 @@ else
                 @if (Model.SelectedClubId is not null)
                 {
                     <label class="app-eingabe-filter">
-                        <input type="checkbox" data-only-mine />
+                        <input type="checkbox" data-only-mine checked="@onlyMine" />
                         Nur Begegnungen von @Model.SelectedClubName
                     </label>
                 }
@@ -49,14 +58,11 @@ else
         </div>
 
         <div class="app-table-wrap">
-            <table class="app-table app-eingabe-table" data-numbers="@(showNumbers ? "true" : null)">
+            <table class="app-table app-eingabe-table">
                 <thead>
                     <tr>
                         <th class="app-col-termin" scope="col">Termin</th>
-                        @if (showNumbers)
-                        {
-                            <th class="app-num" scope="col">Nr</th>
-                        }
+                        <th class="app-num" scope="col">Halle</th>
                         <th scope="col">Heim</th>
                         <th scope="col">Gast</th>
                     </tr>
@@ -66,6 +72,7 @@ else
                     {
                         var label = row.Home + " – " + row.Guest;
                         var msgId = "termin-msg-" + row.Match.Id;
+                        var halleMsgId = "halle-msg-" + row.Match.Id;
                         <tr data-mine="@(row.Mine ? "true" : null)" data-home="@(row.OwnHome ? "true" : null)" data-done="@(row.Slot is not null ? "true" : null)">
                             <td class="app-col-termin" data-label="Termin">
                                 @if (row.Editable)
@@ -85,6 +92,7 @@ else
                                         </span>
                                     </div>
                                     <div class="app-termin-msg" id="@msgId" data-msg></div>
+                                    <div class="app-termin-msg" id="@halleMsgId" data-halle-msg></div>
                                 }
                                 else if (row.Slot is not null)
                                 {
@@ -98,10 +106,19 @@ else
                                     <span class="app-badge">offen</span>
                                 }
                             </td>
-                            @if (showNumbers)
-                            {
-                                <td class="app-num" data-label="Nr">@(string.IsNullOrEmpty(row.Match.Location) ? "—" : row.Match.Location)</td>
-                            }
+                            <td class="app-num" data-label="Halle">
+                                @if (row.Editable)
+                                {
+                                    <input type="text" class="app-input app-halle-text" value="@TermineingabeHalle.Display(row.Match.Location)"
+                                           inputmode="numeric" autocomplete="off" spellcheck="false" enterkeyhint="done"
+                                           title="„-“ oder Nummer der Halle (eine Ziffer)" aria-label="Halle @label" aria-describedby="@halleMsgId"
+                                           data-halle data-match="@row.Match.Id" data-saved="@row.Match.Location" />
+                                }
+                                else
+                                {
+                                    @(string.IsNullOrEmpty(row.Match.Location) ? "—" : row.Match.Location)
+                                }
+                            </td>
                             <td class="app-col-home" data-label="Heim">@row.Home</td>
                             <td class="app-col-guest" data-label="Gast">@row.Guest</td>
                         </tr>

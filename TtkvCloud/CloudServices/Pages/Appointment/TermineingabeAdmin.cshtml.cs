@@ -6,8 +6,8 @@ using Microsoft.AspNetCore.Mvc.RazorPages;
 namespace CloudServices.Pages.Appointment;
 
 /// <summary>
-/// Staffelleitung view of the Termineingabe: every Begegnung's Termin can be typed, changed or
-/// cleared, and the result exported for myTT (same CSV as the Termine tab).
+/// Staffelleitung view of the Termineingabe: every Begegnung's Termin and Halle can be typed,
+/// changed or cleared, and the result exported for myTT (same CSV as the Termine tab).
 /// </summary>
 public class TermineingabeAdminModel : PageModel
 {
@@ -65,7 +65,8 @@ public class TermineingabeAdminModel : PageModel
             Tenant,
             selectedClubId: null,
             isAdmin: true,
-            Url.Page("/Appointment/TermineingabeAdmin", "Termin", new { key = Key, id = Id }) ?? "");
+            Url.Page("/Appointment/TermineingabeAdmin", "Termin", new { key = Key, id = Id }) ?? "",
+            Url.Page("/Appointment/TermineingabeAdmin", "Halle", new { key = Key, id = Id }) ?? "");
         return Page();
     }
 
@@ -82,6 +83,23 @@ public class TermineingabeAdminModel : PageModel
         }
 
         var result = await _store.SetMatchTerminAsync(Id, matchId, actingClubId: null, value, expected, cancellationToken)
+            .ConfigureAwait(false);
+        return new JsonResult(result);
+    }
+
+    /// <summary>Auto-save of one Halle (fetch from termineingabe.js); the Staffelleitung may change every Begegnung.</summary>
+    public async Task<IActionResult> OnPostHalleAsync(
+        string? matchId,
+        string? value,
+        string? expected,
+        CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(matchId))
+        {
+            return BadRequest();
+        }
+
+        var result = await _store.SetMatchLocationAsync(Id, matchId, actingClubId: null, value, expected, cancellationToken)
             .ConfigureAwait(false);
         return new JsonResult(result);
     }

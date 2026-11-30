@@ -6,8 +6,8 @@ namespace CloudServices.Pages.Appointment;
 
 /// <summary>
 /// Public Termineingabe: the same Spielplan as the Terminplanung, as one list of all
-/// Begegnungen. The selected Mannschaft types the Termin of each of its home matches; every
-/// change is saved right away and shows in the Terminplanung as a booked Termin.
+/// Begegnungen. The selected Mannschaft types the Termin and Halle of each of its home matches;
+/// every change is saved right away and a Termin shows in the Terminplanung as booked.
 /// </summary>
 public class TermineingabeModel : PageModel
 {
@@ -73,7 +73,8 @@ public class TermineingabeModel : PageModel
             Tenant,
             SelectedClubId,
             isAdmin: false,
-            Url.Page("/Appointment/Termineingabe", "Termin", new { id = Tenant.Id }) ?? "");
+            Url.Page("/Appointment/Termineingabe", "Termin", new { id = Tenant.Id }) ?? "",
+            Url.Page("/Appointment/Termineingabe", "Halle", new { id = Tenant.Id }) ?? "");
         MyTotal = View.Rows.Count(row => row.OwnHome);
         MyDone = View.Rows.Count(row => row.OwnHome && row.Slot is not null);
         return Page();
@@ -109,6 +110,29 @@ public class TermineingabeModel : PageModel
         }
 
         var result = await _store.SetMatchTerminAsync(Id, matchId, clubId, value, expected, cancellationToken)
+            .ConfigureAwait(false);
+        return new JsonResult(result);
+    }
+
+    /// <summary>Auto-save of one Halle (fetch from termineingabe.js); answers JSON.</summary>
+    public async Task<IActionResult> OnPostHalleAsync(
+        string? matchId,
+        string? value,
+        string? expected,
+        CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(Id) || string.IsNullOrWhiteSpace(matchId))
+        {
+            return BadRequest();
+        }
+
+        var clubId = TermineClubCookie.Read(Request);
+        if (string.IsNullOrWhiteSpace(clubId))
+        {
+            return new JsonResult(TermineingabeHalleResult.Fail("Bitte zuerst oben Ihre Mannschaft wählen."));
+        }
+
+        var result = await _store.SetMatchLocationAsync(Id, matchId, clubId, value, expected, cancellationToken)
             .ConfigureAwait(false);
         return new JsonResult(result);
     }

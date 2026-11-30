@@ -13,17 +13,18 @@ public sealed record TermineingabeRow(
 
 /// <summary>
 /// All Begegnungen of a Spielplan in one list, the Termin in the first column. The selected
-/// Mannschaft enters the Termine of its home matches (its away matches are the other home
-/// team's); the Staffelleitung (isAdmin) edits every one.
+/// Mannschaft enters the Termin and Halle of its home matches (its away matches are the other
+/// home team's); the Staffelleitung (isAdmin) edits every one.
 /// </summary>
 public sealed class TermineingabeView
 {
-    public TermineingabeView(TermineTenantDocument tenant, string? selectedClubId, bool isAdmin, string saveUrl)
+    public TermineingabeView(TermineTenantDocument tenant, string? selectedClubId, bool isAdmin, string saveUrl, string halleSaveUrl)
     {
         Tenant = tenant;
         IsAdmin = isAdmin;
         SelectedClubId = isAdmin ? null : selectedClubId;
         SaveUrl = saveUrl;
+        HalleSaveUrl = halleSaveUrl;
         Rows = tenant.Matches
             .Select(match =>
             {
@@ -44,7 +45,11 @@ public sealed class TermineingabeView
         {
             RangeFrom = TermineDates.ToIso(from);
             RangeTo = TermineDates.ToIso(to);
-            BlockedCount = Math.Max(0, to.DayNumber - from.DayNumber + 1 - tenant.Dates.Count);
+            var allowed = tenant.Dates.ToHashSet(StringComparer.OrdinalIgnoreCase);
+            BlockedDays = TermineDates.Generate(from, to)
+                .Where(iso => !allowed.Contains(iso))
+                .Select(TermineDates.FormatDayMonth)
+                .ToList();
         }
     }
 
@@ -59,15 +64,17 @@ public sealed class TermineingabeView
     /// <summary>Handler URL the page posts every changed Termin to.</summary>
     public string SaveUrl { get; }
 
+    /// <summary>Handler URL the page posts every changed Halle to.</summary>
+    public string HalleSaveUrl { get; }
+
     public IReadOnlyList<TermineingabeRow> Rows { get; }
 
     public string? RangeFrom { get; }
 
     public string? RangeTo { get; }
 
-    public bool ShowNumbers => Tenant.Matches.Any(match => !string.IsNullOrEmpty(match.Location));
-
-    public int BlockedCount { get; }
+    /// <summary>Gesperrte Tage inside the Zeitraum, as "16.01." (the year is clear from the Zeitraum).</summary>
+    public IReadOnlyList<string> BlockedDays { get; } = [];
 
     private static bool Same(string? a, string? b) =>
         a is not null && b is not null && string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
