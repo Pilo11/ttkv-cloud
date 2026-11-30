@@ -33,7 +33,7 @@ permissions:
 jobs:
   prepare:
     name: Version
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     permissions:
       contents: read
@@ -107,7 +107,7 @@ jobs:
   settings:
     name: Settings of production
     needs: prepare
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 5
     environment: production
     permissions:
@@ -170,7 +170,7 @@ jobs:
     if: >-
       always() && needs.prepare.result == 'success' && needs.settings.result == 'success'
       && needs.prepare.outputs.build == 'true' && needs.ci.result == 'success'
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 30
     permissions:
       contents: write
@@ -216,7 +216,7 @@ jobs:
     if: >-
       always() && needs.prepare.result == 'success' && needs.settings.result == 'success'
       && (needs.release.result == 'success' || (needs.release.result == 'skipped' && needs.prepare.outputs.build == 'false'))
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 20
     permissions:
       contents: read

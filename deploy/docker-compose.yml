@@ -78,7 +78,7 @@ services:
   # reconnects the same tunnel. The image runs as 65532:65532.
   cloudflared:
     <<: *non-root
-    image: cloudflare/cloudflared:2026.11.1
+    image: cloudflare/cloudflared:2026.11.2
     profiles: [tunnel]
     # Metrics and /ready on 127.0.0.1 inside the container only, for the health check.
     command: ["tunnel", "--no-autoupdate", "--metrics", "127.0.0.1:20241", "run", "--token-file", "/run/secrets/cloudflare_tunnel_token"]

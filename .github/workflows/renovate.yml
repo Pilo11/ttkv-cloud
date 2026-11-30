@@ -42,13 +42,13 @@ permissions:
 
 jobs:
   renovate:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
       - name: Run Renovate
         # No floating major tag exists for this action (only vX.Y.Z), so the full version is pinned.
-        uses: renovatebot/github-action@v46.3.14
+        uses: renovatebot/github-action@v48.0.1
         with:
           token: ${{ secrets.RENOVATE_TOKEN }}
         env:
