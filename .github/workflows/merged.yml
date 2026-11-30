@@ -16,7 +16,7 @@ jobs:
   release:
     name: Start the release
     if: github.event.pull_request.merged
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 5
     permissions:
       actions: write
