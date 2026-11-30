@@ -1,5 +1,5 @@
-// Termineingabe: type or pick the Termin of a Begegnung; every change is saved right away
-// (POST to the page's Termin handler, JSON answer). The server checks everything again.
+// Termineingabe: type or pick the Termin of a Begegnung and type its Halle; every change is saved
+// right away (POST to the page's Termin or Halle handler, JSON answer). The server checks everything again.
 (() => {
     "use strict";
 
@@ -76,6 +76,18 @@
         };
     };
 
+    // ---- Halle: mirrors Services/Appointment/TermineingabeHalle.cs (same rule and message) ----
+
+    const HALLE_ERROR = "Halle: bitte „-“ oder eine Ziffer eingeben.";
+
+    /** The Halle to store ("" for "-" or nothing, else one digit), or null when the text is not allowed. */
+    const parseHalle = (raw) => {
+        const text = (raw || "").trim();
+        return /^[-–—]?$/.test(text) ? "" : /^[0-9]$/.test(text) ? text : null;
+    };
+
+    const displayHalle = (location) => location || "-";
+
     // ---- Typing aid: digits only is enough, the separators come by themselves ----
     // "140120271930" becomes "14.01.2027 19:30", "5327 905" becomes "5.3.27 9:05". A typed separator (".", ",", ":" or space) ends the
     // current field early and becomes the right one ("1.1.27 19.30" -> "1.1.27 19:30"); a second one is
@@ -132,6 +144,7 @@
     const AUTOSAVE_DELAY = 1000;
     const DEFAULT_TIME = "20:00";
     const saveUrl = root.dataset.saveUrl;
+    const halleUrl = root.dataset.halleUrl;
     const token = root.dataset.token;
     const state = root.querySelector("[data-save-state]");
     const rows = [];
@@ -149,6 +162,59 @@
         return value;
     };
 
+    /** POSTs the fields to a handler; its JSON answer, or {error} when it could not be saved. */
+    const post = async (url, fields) => {
+        try {
+            const response = await fetch(url, {
+                method: "POST",
+                credentials: "same-origin",
+                headers: {
+                    "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8",
+                    "RequestVerificationToken": token
+                },
+                body: new URLSearchParams(fields)
+            });
+            return response.ok
+                ? await response.json()
+                : { error: "Nicht gespeichert (Fehler " + response.status + "). Bitte die Seite neu laden." };
+        } catch {
+            return { error: "Nicht gespeichert – keine Verbindung. Bitte erneut versuchen." };
+        }
+    };
+
+    /** The message line below an input and the input's error state; field is its entry in rows. */
+    const feedback = (field, input, msg) => {
+        const set = (kind, message) => {
+            clearTimeout(field.msgTimer);
+            if (kind) {
+                msg.dataset.kind = kind;
+            } else {
+                delete msg.dataset.kind;
+            }
+            msg.textContent = message || "";
+        };
+
+        return {
+            set,
+            saved: (message) => {
+                set("ok", message);
+                field.msgTimer = setTimeout(() => set(null, ""), 2500);
+            },
+            error: (message) => {
+                field.invalid = true;
+                input.setAttribute("aria-invalid", "true");
+                set("error", message);
+            },
+            clear: () => {
+                field.invalid = false;
+                input.removeAttribute("aria-invalid");
+                if (msg.dataset.kind === "error") {
+                    set(null, "");
+                }
+            }
+        };
+    };
+
     const refreshSummary = () => {
         const busy = rows.filter((row) => row.busy).length;
         const invalid = rows.filter((row) => row.invalid).length;
@@ -157,7 +223,7 @@
             state.textContent = "Speichert …";
         } else if (invalid > 0) {
             state.dataset.kind = "error";
-            state.textContent = invalid === 1 ? "1 Termin nicht gespeichert" : `${invalid} Termine nicht gespeichert`;
+            state.textContent = invalid === 1 ? "1 Eingabe nicht gespeichert" : `${invalid} Eingaben nicht gespeichert`;
         } else if (savedOnce) {
             state.dataset.kind = "ok";
             state.textContent = "Alle Änderungen gespeichert";
@@ -182,7 +248,6 @@
         const picker = cell.querySelector("[data-picker]");
         const pickButton = cell.querySelector("[data-pick]");
         const weekday = cell.querySelector("[data-wd]");
-        const msg = tr.querySelector("[data-msg]");
         const row = {
             saved: cell.dataset.stamp || "",
             savedDisplay: text.value,
@@ -195,30 +260,7 @@
             msgTimer: 0
         };
         rows.push(row);
-
-        const setMessage = (kind, message) => {
-            clearTimeout(row.msgTimer);
-            if (kind) {
-                msg.dataset.kind = kind;
-            } else {
-                delete msg.dataset.kind;
-            }
-            msg.textContent = message || "";
-        };
-
-        const showError = (message) => {
-            row.invalid = true;
-            text.setAttribute("aria-invalid", "true");
-            setMessage("error", message);
-        };
-
-        const clearError = () => {
-            row.invalid = false;
-            text.removeAttribute("aria-invalid");
-            if (msg.dataset.kind === "error") {
-                setMessage(null, "");
-            }
-        };
+        const note = feedback(row, text, tr.querySelector("[data-msg]"));
 
         const showSaved = (stamp, display, weekdayText) => {
             row.saved = stamp;
@@ -250,27 +292,10 @@
             }
 
             row.busy = true;
-            setMessage("saving", "Speichert …");
+            note.set("saving", "Speichert …");
             refreshSummary();
 
-            let result;
-            try {
-                const response = await fetch(saveUrl, {
-                    method: "POST",
-                    credentials: "same-origin",
-                    headers: {
-                        "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8",
-                        "RequestVerificationToken": token
-                    },
-                    body: new URLSearchParams({ matchId: cell.dataset.match, value: text.value.trim(), expected: row.saved })
-                });
-                result = response.ok
-                    ? await response.json()
-                    : { error: "Nicht gespeichert (Fehler " + response.status + "). Bitte die Seite neu laden." };
-            } catch {
-                result = { error: "Nicht gespeichert – keine Verbindung. Bitte erneut versuchen." };
-            }
-
+            const result = await post(saveUrl, { matchId: cell.dataset.match, value: text.value.trim(), expected: row.saved });
             row.busy = false;
             if (result.ok || result.conflict) {
                 savedOnce = true;
@@ -280,10 +305,9 @@
             if (result.ok) {
                 const now = parseTermin(text.value);
                 row.dirty = !!now.error || now.stamp !== row.saved;
-                clearError();
+                note.clear();
                 if (!row.dirty) {
-                    setMessage("ok", result.stamp ? "Gespeichert" : "Termin entfernt");
-                    row.msgTimer = setTimeout(() => setMessage(null, ""), 2500);
+                    note.saved(result.stamp ? "Gespeichert" : "Termin entfernt");
                     if (document.activeElement !== text) {
                         text.value = result.value;
                         weekday.textContent = result.weekday;
@@ -294,12 +318,11 @@
                 row.again = false;
                 text.value = result.value;
                 weekday.textContent = result.weekday;
-                text.removeAttribute("aria-invalid");
-                row.invalid = false;
-                setMessage("warn", result.error);
+                note.clear();
+                note.set("warn", result.error);
             } else {
                 row.dirty = true;
-                showError(result.error || "Nicht gespeichert.");
+                note.error(result.error || "Nicht gespeichert.");
             }
 
             refreshSummary();
@@ -314,12 +337,12 @@
             clearTimeout(row.timer);
             const parsed = parseTermin(text.value);
             if (parsed.error) {
-                showError(parsed.error);
+                note.error(parsed.error);
                 refreshSummary();
                 return;
             }
 
-            clearError();
+            note.clear();
             text.value = parsed.display;
             weekday.textContent = parsed.weekday;
             save();
@@ -328,7 +351,7 @@
         text.addEventListener("input", (event) => {
             autoSeparate(text, event);
             row.dirty = true;
-            clearError();
+            note.clear();
             clearTimeout(row.timer);
             // Save on a pause while typing, but only a complete Termin; errors wait for blur/Enter.
             row.timer = setTimeout(() => {
@@ -352,7 +375,7 @@
                 text.value = row.savedDisplay;
                 weekday.textContent = row.savedWeekday;
                 row.dirty = false;
-                clearError();
+                note.clear();
                 refreshSummary();
             }
         });
@@ -385,7 +408,127 @@
         }
     };
 
+    // The Halle: typed only; saved like the Termin (pause while typing, blur or Enter).
+    const setupHalle = (input) => {
+        const field = {
+            saved: input.dataset.saved || "",
+            busy: false,
+            again: false,
+            invalid: false,
+            dirty: false,
+            timer: 0,
+            msgTimer: 0
+        };
+        rows.push(field);
+        const note = feedback(field, input, input.closest("tr").querySelector("[data-halle-msg]"));
+
+        const save = async () => {
+            if (field.busy) {
+                field.again = true;
+                return;
+            }
+
+            const location = parseHalle(input.value);
+            if (location === null) {
+                return;
+            }
+
+            if (location === field.saved) {
+                field.dirty = false;
+                refreshSummary();
+                return;
+            }
+
+            field.busy = true;
+            note.set("saving", "Halle wird gespeichert …");
+            refreshSummary();
+
+            const result = await post(halleUrl, { matchId: input.dataset.match, value: input.value.trim(), expected: field.saved });
+            field.busy = false;
+            if (result.ok || result.conflict) {
+                savedOnce = true;
+                field.saved = result.location || "";
+            }
+
+            if (result.ok) {
+                field.dirty = parseHalle(input.value) !== field.saved;
+                note.clear();
+                if (!field.dirty) {
+                    note.saved(field.saved ? "Halle gespeichert" : "Halle entfernt");
+                    if (document.activeElement !== input) {
+                        input.value = displayHalle(field.saved);
+                    }
+                }
+            } else if (result.conflict) {
+                field.dirty = false;
+                field.again = false;
+                input.value = displayHalle(field.saved);
+                note.clear();
+                note.set("warn", result.error);
+            } else {
+                field.dirty = true;
+                note.error(result.error || "Nicht gespeichert.");
+            }
+
+            refreshSummary();
+            if (field.again) {
+                field.again = false;
+                save();
+            }
+        };
+
+        const commit = () => {
+            clearTimeout(field.timer);
+            const location = parseHalle(input.value);
+            if (location === null) {
+                note.error(HALLE_ERROR);
+                refreshSummary();
+                return;
+            }
+
+            note.clear();
+            input.value = displayHalle(location);
+            save();
+        };
+
+        // One digit: a typed digit replaces what was there ("-" or the old digit), so "2" after "1"
+        // gives "2", not "12". No maxlength, which would block the digit behind a "-". Pasted text
+        // stays as it is and is checked like any other.
+        input.addEventListener("focus", () => input.select());
+        input.addEventListener("input", (event) => {
+            if (input.value.length > 1 && /^[0-9]$/.test(event.data || "")) {
+                input.value = event.data;
+            }
+
+            field.dirty = true;
+            note.clear();
+            clearTimeout(field.timer);
+            field.timer = setTimeout(() => {
+                if (parseHalle(input.value) !== null) {
+                    save();
+                }
+            }, AUTOSAVE_DELAY);
+            refreshSummary();
+        });
+
+        input.addEventListener("change", commit);
+
+        input.addEventListener("keydown", (event) => {
+            if (event.key === "Enter") {
+                event.preventDefault();
+                commit();
+            } else if (event.key === "Escape" && field.dirty && !field.busy) {
+                clearTimeout(field.timer);
+                input.value = displayHalle(field.saved);
+                field.dirty = false;
+                note.clear();
+                refreshSummary();
+            }
+        });
+    };
+
     root.querySelectorAll("[data-termin]").forEach(setupRow);
+    root.querySelectorAll("[data-halle]").forEach(setupHalle);
 
     const onlyMine = root.querySelector("[data-only-mine]");
     onlyMine?.addEventListener("change", () => {
