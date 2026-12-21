@@ -18,7 +18,7 @@ permissions:
 jobs:
   build:
     name: Build (.NET 10)
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
@@ -32,7 +32,7 @@ jobs:
   # answers /healthz; a restart keeps the data.
   stack:
     name: Deployment stack (deploy/)
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
@@ -95,7 +95,7 @@ jobs:
   # an update that breaks GitVersion fails here, never first the release after the merge.
   release-version:
     name: Release version (GitVersion as Release runs it)
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
